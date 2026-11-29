@@ -23,7 +23,7 @@ gh workflow run agent-testers.yml -f android_personas=anna,malik
 bash scripts/collect.sh <run id>    # decrypts reports to runs/<id>/SUMMARY.md
 ```
 
-Test one feature: `-f brief=briefs/<your-brief>.md`. Reproduce a bug: `-f bug_report="steps..."`.
+Chorevo feature run (auth, feed, practice, upload, profile): `-f brief=briefs/chorevo.md`. Reproduce a bug: `-f bug_report="steps..."`.
 All inputs: `configuration.md`.
 
 ## Notes
