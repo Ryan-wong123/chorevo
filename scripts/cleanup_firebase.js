@@ -10,7 +10,10 @@
 'use strict';
 const path = require('path');
 const { createRequire } = require('module');
-const admin = createRequire(path.join(__dirname, '..', 'functions', 'package.json'))('firebase-admin');
+const req = createRequire(path.join(__dirname, '..', 'functions', 'package.json'));
+const { initializeApp } = req('firebase-admin/app');
+const { getAuth } = req('firebase-admin/auth');
+const { getFirestore } = req('firebase-admin/firestore');
 
 const PROJECT = process.env.FIREBASE_PROJECT;
 if (!PROJECT) { console.error('FIREBASE_PROJECT is required'); process.exit(1); }
@@ -18,8 +21,9 @@ const DRY = process.env.DRY_RUN === '1';
 const MAX_AGE_MS = Number(process.env.MAX_AGE_HOURS || 48) * 3600 * 1000;
 const TEST_EMAIL = /^success\+[a-z0-9._-]+@simulator\.amazonses\.com$/i;
 
-admin.initializeApp({ projectId: PROJECT });
-const db = admin.firestore();
+initializeApp({ projectId: PROJECT });
+const db = getFirestore();
+const auth = getAuth();
 let failures = 0;
 const step = async (label, fn) => {
   try { return await fn(); } catch (e) { failures++; console.error(`::warning::${label} failed: ${e.code || e.message}`); return 0; }
@@ -28,7 +32,7 @@ const step = async (label, fn) => {
 async function testUsers() {
   const found = []; let token;
   do {
-    const page = await admin.auth().listUsers(1000, token);
+    const page = await auth.listUsers(1000, token);
     for (const u of page.users) {
       const age = Date.now() - Date.parse(u.metadata.creationTime);
       if (TEST_EMAIL.test(u.email || '') && age >= 0 && age <= MAX_AGE_MS) found.push(u.uid);
@@ -67,7 +71,7 @@ async function deleteRefs(refs) {
   }
   console.log(`Matched: ${counts.usernames} usernames, ${counts.comments} comments`);
   if (!DRY) {
-    const res = await admin.auth().deleteUsers(uids);
+    const res = await auth.deleteUsers(uids);
     console.log(`Auth users deleted: ${res.successCount}, failed: ${res.failureCount}`);
     if (res.failureCount) failures++;
   }
