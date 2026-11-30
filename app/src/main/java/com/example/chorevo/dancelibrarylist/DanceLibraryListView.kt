@@ -259,9 +259,11 @@ fun DanceLibraryListView(
                         scope.launch {
                             vm.preparePracticeItem(selectedItem).fold(
                                 onSuccess = { prepared -> onPickDance(prepared) },
-                                onFailure = { error ->
+                                onFailure = {
+                                    // Drop the loading overlay first: showSnackbar suspends until dismissed.
+                                    openingDanceId = null
                                     snackbarHostState.showSnackbar(
-                                        error.message ?: "Unable to load the dance reference template"
+                                        "Couldn't load this dance. Check your connection and try again."
                                     )
                                 }
                             )

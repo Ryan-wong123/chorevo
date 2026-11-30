@@ -371,6 +371,20 @@ class AuthViewModelTest {
     }
 
     @Test
+    fun submit_signUpWithMalformedEmail_showsEmailMessageAndSkipsRepo() = runTest {
+        vm.setMode(AuthMode.SIGNUP)
+        vm.setEmail("anna.at")
+        vm.setPassword("12345678")
+        vm.setDisplayName("Ann")
+
+        vm.submit()
+        advanceUntilIdle()
+
+        assertEquals("Enter a valid email address.", vm.uiState.value.status)
+        coVerify(exactly = 0) { repo.signUp(any(), any(), any()) }
+    }
+
+    @Test
     fun sendPasswordReset_emailWithoutAt_promptsForEmail() = runTest {
         vm.setEmail("not-an-email")
 
