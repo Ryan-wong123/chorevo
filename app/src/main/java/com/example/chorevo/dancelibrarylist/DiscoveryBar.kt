@@ -180,6 +180,8 @@ private fun FeedTabLabel(tab: FeedTab, selected: Boolean, loading: Boolean, onCl
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 tab.label,
+                maxLines = 1,
+                softWrap = false,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = color

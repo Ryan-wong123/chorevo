@@ -89,6 +89,10 @@ class AuthViewModel @Inject constructor(
             _uiState.update { it.copy(status = "Please enter a display name.") }
             return
         }
+        if (s.mode == AuthMode.SIGNUP && !looksLikeEmail(s.email.trim())) {
+            _uiState.update { it.copy(status = "Enter a valid email address.") }
+            return
+        }
         if (s.mode == AuthMode.SIGNUP && s.password.length < MIN_PASSWORD_LENGTH) {
             _uiState.update { it.copy(status = "Use a password with at least $MIN_PASSWORD_LENGTH characters.") }
             return
@@ -197,6 +201,15 @@ class AuthViewModel @Inject constructor(
     private companion object {
         const val MIN_PASSWORD_LENGTH = 8
     }
+}
+
+/** A light shape check (text@domain.tld) so an obvious typo isn't reported as a login failure. */
+internal fun looksLikeEmail(email: String): Boolean {
+    val at = email.indexOf('@')
+    if (at <= 0 || email.indexOf('@', at + 1) != -1 || email.any { it.isWhitespace() }) return false
+    val domain = email.substring(at + 1)
+    val dot = domain.lastIndexOf('.')
+    return dot > 0 && dot < domain.length - 1
 }
 
 /**

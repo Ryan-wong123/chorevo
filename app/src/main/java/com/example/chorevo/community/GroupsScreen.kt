@@ -1,6 +1,8 @@
 package com.example.chorevo.community
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -350,7 +352,10 @@ private fun MyGroupsContent(
     when {
         state.isLoadingMyGroups -> ShimmerList(rows = 4, modifier = Modifier.padding(16.dp))
         state.myGroups.isEmpty() -> Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 96.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             AnimatedEmptyState(
@@ -358,7 +363,10 @@ private fun MyGroupsContent(
                 title = "You're not in any groups yet",
                 message = "Create one for your crew, or find a public group to join."
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Button(
                     onClick = onCreate,
                     shape = PillShape,

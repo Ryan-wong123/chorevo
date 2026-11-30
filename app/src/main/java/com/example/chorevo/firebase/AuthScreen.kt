@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -296,7 +297,7 @@ fun AuthScreen(
                     OutlinedButton(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
+                            .heightIn(min = 52.dp),
                         enabled = !s.loading,
                         shape = PillShape,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -336,9 +337,9 @@ fun AuthScreen(
                         }
                     }
 
-                    Row(
+                    Column(
                         modifier = Modifier.align(Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = if (s.mode == AuthMode.LOGIN) "New to Chorevo?" else "Already have an account?",
