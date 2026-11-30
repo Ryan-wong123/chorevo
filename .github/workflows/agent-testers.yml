@@ -556,3 +556,48 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+
+  # The agents sign up in the app's real Firebase project: remove what they created, so nobody
+  # has to clean up by hand. Runs after every persona job, even if they failed. It runs no code
+  # from the tested app, only scripts/cleanup_firebase.js from this repo, and only on main
+  # (the deploy credentials are never handed to a run started from another branch).
+  cleanup:
+    name: Delete the test accounts and their data from Firebase
+    needs: [plan, android, ios, web]
+    if: always() && needs.plan.result == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FIREBASE_PROJECT: chorevo-dea05
+    steps:
+      - name: Check for Firebase credentials
+        id: creds
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT is not set: the test accounts were NOT deleted, remove success+*@simulator.amazonses.com by hand."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout
+        if: steps.creds.outputs.present == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        if: steps.creds.outputs.present == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      # Before the credentials exist on the runner, without install scripts, like firebase.yml.
+      - name: Install dependencies
+        if: steps.creds.outputs.present == 'true'
+        run: npm ci --prefix functions --ignore-scripts
+      - name: Authenticate to Google Cloud
+        if: steps.creds.outputs.present == 'true'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Delete the test accounts and their data
+        if: steps.creds.outputs.present == 'true'
+        run: node scripts/cleanup_firebase.js
