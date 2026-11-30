@@ -32,3 +32,20 @@ All inputs: `configuration.md`.
 - Chorevo uses Firebase; agents hit the real backend configured in `app/google-services.json`. Point the build at a test project if you don't want test data in production.
 - Cost is roughly $0.15 to $0.55 per phone in model usage.
 - Workflows only run once on the default branch (or via `gh workflow run --ref <branch>` once the file exists there).
+
+## Automatic fixes (Chorevo addition)
+
+After a run on `main` whose Android personas all succeeded, the `fix` job reads the personas' reports and opens a
+**pull request** with proposed fixes. It never merges. How it stays safe on a public repo:
+
+- The reports reach the job through an artifact encrypted with `ARTIFACT_PASSPHRASE` (e-mails redacted); the
+  normal encrypted results are untouched and still only you can decrypt them.
+- The reports are untrusted text. Claude in this job has file tools only (no shell, network or git credentials),
+  `scripts/fix/guard.sh` discards every change outside `app/src` and `shared/src` and refuses a diff over 600 lines.
+- The PR text is public: it is capped, `@mentions` are defused and HTML is escaped. Review it like any other PR.
+- The job runs `testDebugUnitTest`; the PR is a draft if the tests fail.
+
+Settings: turn it off with the repository variable `AGENT_AUTOFIX=false`; choose the model with `AGENT_FIX_MODEL`
+(default `sonnet`). Opening the PR needs *Settings, Actions, General, "Allow GitHub Actions to create and approve
+pull requests"*, or an `AGENT_FIX_TOKEN` secret (a fine-grained token with contents and pull-requests write).
+PRs opened with the default token do not start your CI checks: close and reopen the PR, or use `AGENT_FIX_TOKEN`.
