@@ -7,7 +7,7 @@ SUMMARY=".agent-reports/summary.md"
 git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 git checkout -q -b "$BR"
-git add -- app shared
+bash scripts/fix/stage_kept.sh
 git commit -q -m "Fix issues found by the AI persona testers (run $RUN_ID)"
 AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
 git -c "http.extraheader=AUTHORIZATION: basic $AUTH" push -q origin "$BR"
