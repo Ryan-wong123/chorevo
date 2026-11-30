@@ -379,6 +379,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+      # For the fix job: the report, e-mails redacted, encrypted with ARTIFACT_PASSPHRASE (a public repo's
+      # artifacts are public: only this repo's jobs can read it). Scripts were restored above.
+      - name: Hand the report to the fix job
+        if: always() && vars.AGENT_AUTOFIX != 'false'
+        env:
+          ARTIFACT_PASSPHRASE: ${{ secrets.ARTIFACT_PASSPHRASE }}
+          PERSONA: ${{ matrix.persona }}
+        run: bash scripts/fix/pack_report.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && vars.AGENT_AUTOFIX != 'false'
+        with: { name: "fixin-${{ matrix.persona }}", path: fixin/, if-no-files-found: ignore, retention-days: 1 }
 
   ios:
     needs: [plan, build-ios]
@@ -601,3 +612,90 @@ jobs:
       - name: Delete the test accounts and their data
         if: steps.creds.outputs.present == 'true'
         run: node scripts/cleanup_firebase.js
+
+  # Reads the reports the agents wrote and proposes fixes as a PULL REQUEST, never a merge.
+  # The reports come from an AI that read what the app showed, so they are untrusted: Claude here has
+  # file tools only (no shell, no network, no git credentials), scripts/fix/guard.sh throws away every
+  # change outside app/src and shared/src, and a human reviews the PR. Main only. Turn it off with the
+  # repository variable AGENT_AUTOFIX=false. The PR needs "Allow GitHub Actions to create and approve
+  # pull requests" in the repo settings (or an AGENT_FIX_TOKEN secret, which also makes CI run on the PR).
+  fix:
+    name: Fix the issues the agents found and open a PR
+    needs: [plan, android]
+    if: always() && needs.android.result == 'success' && github.ref == 'refs/heads/main' && inputs.source_repo == '' && inputs.bug_report == '' && vars.AGENT_AUTOFIX != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: agent-autofix
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false   # no token in .git/config while Claude runs
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fixin-*
+          path: fixin
+          merge-multiple: true
+      - name: Decrypt the reports
+        id: reports
+        env:
+          ARTIFACT_PASSPHRASE: ${{ secrets.ARTIFACT_PASSPHRASE }}
+        run: |
+          mkdir -p .agent-reports && echo ".agent-reports/" >> .git/info/exclude
+          N=0
+          for f in fixin/*.md.enc; do
+            [ -f "$f" ] || continue
+            openssl enc -d -aes-256-cbc -pbkdf2 -in "$f" -out ".agent-reports/$(basename "$f" .md.enc).md" -pass env:ARTIFACT_PASSPHRASE && N=$((N+1))
+          done
+          echo "Reports: $N"
+          echo "count=$N" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.reports.outputs.count != '0'
+        with:
+          node-version: "22"
+      - name: Install Claude Code
+        if: steps.reports.outputs.count != '0'
+        run: npm install -g --silent @anthropic-ai/claude-code
+      - name: Claude fixes the flagged issues (file tools only)
+        if: steps.reports.outputs.count != '0'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          MODEL: ${{ vars.AGENT_FIX_MODEL || 'sonnet' }}
+        run: |
+          claude -p "$(cat scripts/fix/prompt.md)" --model "$MODEL" --max-turns 120             --allowedTools "Read,Glob,Grep,Edit,Write" --disallowedTools "Bash,WebFetch,WebSearch"             --output-format json > "$RUNNER_TEMP/claude.json" || echo "::warning::Claude exited with an error"
+      - name: Keep only changes under app/src and shared/src
+        id: guard
+        if: steps.reports.outputs.count != '0'
+        run: |
+          set +e
+          bash scripts/fix/guard.sh | tee "$RUNNER_TEMP/guard.out"
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" = 0 ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "No fix to propose (guard exit $rc)"; echo "changed=false" >> "$GITHUB_OUTPUT"; fi
+          exit 0
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        if: steps.guard.outputs.changed == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        if: steps.guard.outputs.changed == 'true'
+        with:
+          packages: platform-tools
+      - name: Run the unit tests on the proposed fix
+        id: validate
+        if: steps.guard.outputs.changed == 'true'
+        continue-on-error: true
+        run: ./gradlew --stacktrace testDebugUnitTest --no-daemon
+      - name: Open the pull request
+        if: steps.guard.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.AGENT_FIX_TOKEN || github.token }}
+          RUN_ID: ${{ github.run_id }}
+          VALIDATION: ${{ steps.validate.outcome }}
+        run: bash scripts/fix/open_pr.sh
