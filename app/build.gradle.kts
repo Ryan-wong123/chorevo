@@ -124,6 +124,9 @@ kotlin {
 }
 
 dependencies {
+    // Shared Kotlin Multiplatform code (also built for iOS)
+    implementation(project(":shared"))
+
     //Hilt
     implementation(libs.hilt.android)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
@@ -167,6 +170,8 @@ dependencies {
     // --- MediaPipe ---
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.tensorflow.lite)
+    implementation(libs.tensorflow.lite.gpu)
+    implementation(libs.tensorflow.lite.gpu.api)
     implementation("io.github.sceneview:sceneview:2.2.1")
 
     implementation(libs.coil.compose)
